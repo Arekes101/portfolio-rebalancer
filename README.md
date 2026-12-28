@@ -93,3 +93,7 @@ Every route needs an `Authorization: Bearer <Cognito ID token>` header. Each per
 - Free price services limit how many requests you can make, so a large portfolio may not get every price.
 - New AWS accounts can only email verified addresses until Amazon lifts that restriction.
 - Suggestions are informational and are not financial advice.
+
+## License
+
+[MIT](LICENSE)
