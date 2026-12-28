@@ -25,3 +25,6 @@ Thumbs.db
 
 *.log
 response.json
+
+# Local copy of config.example.json
+frontend/public/config.json

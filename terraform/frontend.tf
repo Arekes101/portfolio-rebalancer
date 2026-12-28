@@ -125,7 +125,11 @@ resource "aws_s3_bucket_policy" "frontend" {
 }
 
 resource "aws_s3_object" "frontend_files" {
-  for_each = fileset("${path.module}/../frontend/dist", "**")
+  # config.json is written below. A local copy may also be in dist.
+  for_each = setsubtract(
+    fileset("${path.module}/../frontend/dist", "**"),
+    ["config.json", "config.example.json"]
+  )
 
   bucket = aws_s3_bucket.frontend.id
   key    = each.value
@@ -135,6 +139,9 @@ resource "aws_s3_object" "frontend_files" {
   etag = filemd5(
     "${path.module}/../frontend/dist/${each.value}"
   )
+
+  # Files in assets/ have a hash in their name, so they never change. Everything else must be checked again.
+  cache_control = startswith(each.value, "assets/") ? "public, max-age=31536000, immutable" : "no-cache"
 
   content_type = lookup(
     {
@@ -156,6 +163,19 @@ resource "aws_s3_object" "frontend_files" {
     )),
     "application/octet-stream"
   )
+}
+
+# Tells the website where its API and sign-in are.
+resource "aws_s3_object" "frontend_config" {
+  bucket        = aws_s3_bucket.frontend.id
+  key           = "config.json"
+  content_type  = "application/json"
+  cache_control = "no-cache"
+  content = jsonencode({
+    apiUrl     = aws_apigatewayv2_stage.default.invoke_url
+    userPoolId = aws_cognito_user_pool.portfolio_users.id
+    clientId   = aws_cognito_user_pool_client.portfolio_client.id
+  })
 }
 
 output "frontend_url" {
