@@ -1,0 +1,5 @@
+{
+  "apiUrl": "http://localhost:3000",
+  "userPoolId": "ap-south-1_example",
+  "clientId": "example"
+}

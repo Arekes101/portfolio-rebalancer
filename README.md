@@ -1,5 +1,7 @@
 # Portfolio Rebalancer
 
+[![CI](https://github.com/Arekes101/portfolio-rebalancer/actions/workflows/ci.yml/badge.svg)](https://github.com/Arekes101/portfolio-rebalancer/actions/workflows/ci.yml)
+
 Tracks a portfolio of Indian stocks, US stocks and crypto against the split you want. It suggests what to increase or reduce, and can email you when a holding drifts more than 5 percentage points from its target. It never places trades.
 
 ## How it works
@@ -24,60 +26,70 @@ flowchart LR
 
 **Built with:** TypeScript, Express, React, Vite, AWS (Lambda, API Gateway, DynamoDB, Cognito, EventBridge, SES, S3, CloudFront), Terraform
 
+## Sign-in and privacy
+
+Cognito signs people in and gives the browser a signed token. The API checks that token on every request and takes the email address from it, so nobody can read or change another person's portfolio. Test emails and alerts only go to the owner's verified address.
+
 ## Run it locally
 
-You need Node.js 22 and AWS credentials with access to the DynamoDB table.
+You need Node.js 22 and AWS credentials with access to the DynamoDB table. The sign-in values come from `terraform output`, so deploy once first.
 
-Create `backend/.env`:
-
-```env
-BHARATSTOCK_API_KEY=your_key
-ALPHA_VANTAGE_API_KEY=your_key
-ALERT_EMAIL=verified_sender@example.com
-```
+1. Copy `backend/.env.example` to `backend/.env` and fill it in.
+2. Copy `frontend/public/config.example.json` to `frontend/public/config.json` and fill it in.
+3. Start both parts:
 
 ```bash
 cd backend && npm install && npm run dev     # http://localhost:3000
 cd frontend && npm install && npm run dev    # http://localhost:5173
 ```
 
-The front end calls the deployed API by default. To use your local one, change `API_URL` in `frontend/src/App.jsx`.
+## Test
+
+```bash
+cd backend && npm test && npm run typecheck
+cd frontend && npm test && npm run lint
+```
+
+The tests use stand-ins for AWS and the price services, so they need no keys. CI also checks the Terraform files.
 
 ## Deploy
 
-Terraform needs the Lambda package and the built front end to exist first.
+Create `terraform/terraform.tfvars`, which Git ignores:
 
-```powershell
-cd backend
-npm run build
-Compress-Archive -Path dist,node_modules,package.json -DestinationPath ..\terraform\lambda.zip -Force
-cd ..\frontend
-npm run build
-cd ..\terraform
-terraform init
-terraform apply
+```hcl
+bharatstock_api_key   = "your_key"
+alpha_vantage_api_key = "your_key"
+alert_email           = "sender@example.com"
 ```
 
-Provide `bharatstock_api_key`, `alpha_vantage_api_key` and `alert_email` in `terraform/terraform.tfvars`, which Git ignores.
+Build both parts, then apply:
 
-If you rebuild the infrastructure from scratch, update these to the new values, then build and deploy again:
+```bash
+cd backend && npm ci && npm run build
+cd ../frontend && npm ci && npm run build
+cd ../terraform && terraform init && terraform apply
+```
 
-- API URL in `frontend/src/App.jsx`
-- Cognito user pool and client IDs in `frontend/src/cognito.js`
-- CloudFront URL in the CORS list in `backend/src/app.ts`
+Terraform packages the API, uploads the site and tells each part where to find the other. AWS then sends a confirmation link to `alert_email`; emails work once you open it.
 
 ## API
 
+Every route needs an `Authorization: Bearer <Cognito ID token>` header. Each person has one portfolio, whose ID is `default`.
+
 | Method | Path | Action |
 | --- | --- | --- |
-| POST | `/portfolio` | Create a portfolio |
-| GET | `/portfolio/:id` | Read a portfolio |
-| POST, PUT | `/portfolio/:id/holdings` | Add a holding, or save all holdings |
-| DELETE | `/portfolio/:id/holdings/:symbol` | Remove a holding |
+| POST | `/portfolio` | Create your portfolio, or return the existing one |
+| GET | `/portfolio/:id` | Read it |
+| PUT | `/portfolio/:id/holdings` | Save all holdings |
+| POST | `/portfolio/:id/holdings` | Add or replace one holding |
+| DELETE | `/portfolio/:id/holdings/:symbol?assetType=` | Remove one holding |
 | POST | `/portfolio/:id/analyze` | Get suggestions |
 | GET, PUT | `/portfolio/:id/settings` | Read or save alert settings |
-| POST | `/portfolio/:id/settings/test-email` | Send a test email |
+| POST | `/portfolio/:id/settings/test-email` | Send yourself a test email |
 
-## Limitations
+## Known limitations
 
-There are no automated tests yet. Suggestions are informational and are not financial advice.
+- The only supported crypto symbols are BTC, ETH and SOL.
+- Free price services limit how many requests you can make, so a large portfolio may not get every price.
+- New AWS accounts can only email verified addresses until Amazon lifts that restriction.
+- Suggestions are informational and are not financial advice.

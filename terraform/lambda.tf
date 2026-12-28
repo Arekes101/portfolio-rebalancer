@@ -1,3 +1,22 @@
+# The backend bundle. Run "npm run build" in backend/ first.
+data "archive_file" "lambda" {
+  type        = "zip"
+  source_file = "${path.module}/../backend/dist/lambda.cjs"
+  output_path = "${path.module}/lambda.zip"
+}
+
+locals {
+  lambda_environment = {
+    ALERT_EMAIL           = var.alert_email
+    ALLOWED_ORIGINS       = "https://${aws_cloudfront_distribution.frontend.domain_name}"
+    ALPHA_VANTAGE_API_KEY = var.alpha_vantage_api_key
+    BHARATSTOCK_API_KEY   = var.bharatstock_api_key
+    COGNITO_CLIENT_ID     = aws_cognito_user_pool_client.portfolio_client.id
+    COGNITO_USER_POOL_ID  = aws_cognito_user_pool.portfolio_users.id
+    TABLE_NAME            = aws_dynamodb_table.portfolio.name
+  }
+}
+
 resource "aws_iam_role" "lambda_role" {
   name = "portfolio-rebalancer-lambda-role"
 
@@ -62,21 +81,15 @@ resource "aws_lambda_function" "portfolio_api" {
   role = aws_iam_role.lambda_role.arn
 
   runtime = "nodejs22.x"
-  handler = "dist/lambda.handler"
+  handler = "lambda.handler"
 
-  filename = "${path.module}/lambda.zip"
-
-  source_code_hash = filebase64sha256(
-    "${path.module}/lambda.zip"
-  )
+  filename         = data.archive_file.lambda.output_path
+  source_code_hash = data.archive_file.lambda.output_base64sha256
 
   timeout = 30
 
   environment {
-    variables = {
-      BHARATSTOCK_API_KEY   = var.bharatstock_api_key
-      ALPHA_VANTAGE_API_KEY = var.alpha_vantage_api_key
-    }
+    variables = local.lambda_environment
   }
 }
 
@@ -88,22 +101,15 @@ resource "aws_lambda_function" "scheduled_analysis" {
   role = aws_iam_role.lambda_role.arn
 
   runtime = "nodejs22.x"
-  handler = "dist/lambda.scheduledHandler"
+  handler = "lambda.scheduledHandler"
 
-  filename = "${path.module}/lambda.zip"
-
-  source_code_hash = filebase64sha256(
-    "${path.module}/lambda.zip"
-  )
+  filename         = data.archive_file.lambda.output_path
+  source_code_hash = data.archive_file.lambda.output_base64sha256
 
   timeout = 60
 
   environment {
-    variables = {
-      BHARATSTOCK_API_KEY   = var.bharatstock_api_key
-      ALPHA_VANTAGE_API_KEY = var.alpha_vantage_api_key
-      ALERT_EMAIL           = var.alert_email
-    }
+    variables = local.lambda_environment
   }
 }
 
